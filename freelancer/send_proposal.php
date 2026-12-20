@@ -1,4 +1,6 @@
 <?php
+error_reporting(E_ALL);
+ini_set('display_errors', 1);
 include '../includes/db.php';
 session_start();
 
@@ -12,504 +14,252 @@ $project_id    = $_GET['project_id'] ?? null;
 $error         = "";
 $success       = "";
 
-if(!$project_id){
-    header("Location: browse_project.php");
-    exit();
-}
+if(!$project_id){ header("Location: browse_project.php"); exit(); }
 
-// Get project details
-$stmt = $pdo->prepare("SELECT p.*, u.name as client_name FROM projects p JOIN users u ON p.client_id = u.id WHERE p.id = ?");
+$stmt = $pdo->prepare("SELECT p.*,u.name as client_name FROM projects p JOIN users u ON p.client_id=u.id WHERE p.id=?");
 $stmt->execute([$project_id]);
 $project = $stmt->fetch(PDO::FETCH_ASSOC);
+if(!$project || $project['status']!='open'){ header("Location: browse_project.php"); exit(); }
 
-if(!$project || $project['status'] != 'open'){
-    header("Location: browse_project.php");
-    exit();
-}
-
-// Get milestones
-$ms = $pdo->prepare("SELECT * FROM milestones WHERE project_id = ? ORDER BY order_number");
+$ms = $pdo->prepare("SELECT * FROM milestones WHERE project_id=? ORDER BY order_number");
 $ms->execute([$project_id]);
 $milestones = $ms->fetchAll(PDO::FETCH_ASSOC);
 
-if($_SERVER['REQUEST_METHOD'] == 'POST'){
+if($_SERVER['REQUEST_METHOD']=='POST'){
     $message = trim($_POST['message']);
 
- // Check if freelancer already has 3 active projects
-$stmt = $pdo->prepare("SELECT COUNT(*) FROM projects WHERE freelancer_id = ? AND status = 'active'");
-$stmt->execute([$freelancer_id]);
-$active_count = $stmt->fetchColumn();
-
-if($active_count >= 3){
-    $error = "You already have 3 active projects. Please complete one before applying for a new one.";
-} else {
-    $check = $pdo->prepare("SELECT id FROM proposals WHERE project_id = ? AND freelancer_id = ?");
-    $check->execute([$project_id, $freelancer_id]);
-
-    if($check->rowCount() > 0){
-        $error = "You have already sent a proposal for this project.";
+    $stmt2 = $pdo->prepare("SELECT COUNT(*) FROM projects WHERE freelancer_id=? AND status='active'");
+    $stmt2->execute([$freelancer_id]);
+    if($stmt2->fetchColumn() >= 3){
+        $error = "You already have 3 active projects. Complete one before applying for a new one.";
     } else {
-
-        $attachment = null;
-
-        // Handle file upload
-        if(isset($_FILES['attachment']) && $_FILES['attachment']['error'] == 0){
-            $file      = $_FILES['attachment'];
-            $file_name = $file['name'];
-            $file_size = $file['size'];
-            $file_tmp  = $file['tmp_name'];
-            $file_ext  = strtolower(pathinfo($file_name, PATHINFO_EXTENSION));
-
-            // Validate file type
-            $allowed = ['pdf', 'doc', 'docx'];
-            if(!in_array($file_ext, $allowed)){
-                $error = "Only PDF and Word files are allowed.";
-            }
-            // Validate file size (5MB max)
-            elseif($file_size > 5 * 1024 * 1024){
-                $error = "File size must be less than 5MB.";
-            }
-            else {
-                // Generate unique file name
-                $new_file_name = time() . '_' . $freelancer_id . '.' . $file_ext;
-                $upload_path   = '../uploads/' . $new_file_name;
-
-                if(move_uploaded_file($file_tmp, $upload_path)){
-                    $attachment = $new_file_name;
+        $check = $pdo->prepare("SELECT id FROM proposals WHERE project_id=? AND freelancer_id=?");
+        $check->execute([$project_id,$freelancer_id]);
+        if($check->rowCount() > 0){
+            $error = "You have already sent a proposal for this project.";
+        } else {
+            $attachment = null;
+            if(isset($_FILES['attachment']) && $_FILES['attachment']['error']==0){
+                $file     = $_FILES['attachment'];
+                $file_ext = strtolower(pathinfo($file['name'],PATHINFO_EXTENSION));
+                $allowed  = ['pdf','doc','docx'];
+                if(!in_array($file_ext,$allowed)){
+                    $error = "Only PDF and Word files are allowed.";
+                } elseif($file['size'] > 5*1024*1024){
+                    $error = "File size must be less than 5MB.";
                 } else {
-                    $error = "Failed to upload file. Please try again.";
+                    $new_name = time().'_'.$freelancer_id.'.'.$file_ext;
+                    if(move_uploaded_file($file['tmp_name'],'../uploads/'.$new_name)){
+                        $attachment = $new_name;
+                    } else {
+                        $error = "Failed to upload file. Please try again.";
+                    }
                 }
             }
-        }
-
-        // Insert proposal if no error
-        if(empty($error)){
-            $stmt = $pdo->prepare("INSERT INTO proposals (project_id, freelancer_id, message, status, attachment) VALUES (?, ?, ?, 'pending', ?)");
-            $stmt->execute([$project_id, $freelancer_id, $message, $attachment]);
-            $success = "Proposal sent successfully!";
+            if(empty($error)){
+                $stmt3 = $pdo->prepare("INSERT INTO proposals(project_id,freelancer_id,message,attachment,status)VALUES(?,?,?,?,'pending')");
+                $stmt3->execute([$project_id,$freelancer_id,$message,$attachment]);
+                $success = "Proposal sent successfully!";
+            }
         }
     }
 }
-}
-
 ?>
-
 <!DOCTYPE html>
 <html>
 <head>
     <title>Send Proposal - Milestone Hub</title>
-    <link rel="stylesheet" href="../assets/css/style.css">
-    <link rel="stylesheet" href="../assets/css/dashboard.css">
     <style>
-        .proposal-wrapper {
-            max-width: 800px;
-        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Segoe UI', Arial, sans-serif; background: #f5f5f5; color: #1a1a2e; }
 
-        .page-subtitle {
-            font-size: 13px;
-            color: #888780;
-            margin-bottom: 24px;
-            margin-top: -14px;
-        }
+        .topbar { background: linear-gradient(135deg, #1a3533, #316461); padding: 0 28px; height: 60px; display: flex; align-items: center; justify-content: space-between; position: fixed; top: 0; left: 0; right: 0; z-index: 100; box-shadow: 0 2px 16px rgba(0,0,0,0.15); }
+        .topbar-left { display: flex; align-items: center; gap: 10px; }
+        .logo-mark { width: 32px; height: 32px; border-radius: 8px; background: rgba(255,255,255,0.15); display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700; color: #fff; }
+        .logo-name { font-size: 15px; font-weight: 600; color: #fff; }
+        .logo-tag  { font-size: 10px; color: rgba(255,255,255,0.55); }
+        .topbar-right { display: flex; align-items: center; gap: 14px; }
+        .t-name { font-size: 13px; font-weight: 500; color: #fff; }
+        .t-role { font-size: 11px; color: rgba(255,255,255,0.55); }
+        .t-avatar { width: 34px; height: 34px; border-radius: 50%; background: rgba(255,255,255,0.2); display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; color: #fff; }
+        .t-logout { padding: 6px 14px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); border-radius: 7px; color: #fff; font-size: 12px; text-decoration: none; }
 
-        /* Project details table */
-        .detail-table {
-            width: 100%;
-            border-collapse: collapse;
-            background: #fff;
-            border-radius: 12px;
-            overflow: hidden;
-            border: 0.5px solid #e8e6e6;
-            margin-bottom: 20px;
-        }
+        .sidebar { width: 210px; background: #fff; position: fixed; top: 60px; left: 0; bottom: 0; padding: 20px 0; overflow-y: auto; border-right: 1px solid #eee; }
+        .s-label { font-size: 10px; font-weight: 600; color: #bbb; text-transform: uppercase; letter-spacing: 1px; padding: 0 20px; margin: 16px 0 6px; }
+        .nav-item { display: flex; align-items: center; gap: 10px; padding: 9px 16px; margin: 0 8px 2px; border-radius: 9px; font-size: 13px; color: #666; text-decoration: none; }
+        .nav-item:hover { background: #f0f9f7; color: #316461; }
+        .nav-item.active { background: #e8f5f5; color: #316461; font-weight: 500; }
+        .n-icon { width: 28px; height: 28px; border-radius: 7px; background: #f5f5f5; display: flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0; }
+        .nav-item.active .n-icon { background: #316461; color: #fff; }
 
-        .detail-table thead tr {
-            background: #1b4332;
-            color: #fff;
-        }
+        .main { margin-left: 210px; margin-top: 60px; padding: 26px; }
 
-        .detail-table thead th {
-            padding: 12px 16px;
-            font-size: 13px;
-            font-weight: 500;
-            text-align: left;
-        }
+        .wrapper { max-width: 780px; }
 
-        .detail-table tbody tr {
-            border-bottom: 0.5px solid #f0eeee;
-        }
+        .page-header { margin-bottom: 22px; }
+        .page-title { font-size: 20px; font-weight: 700; color: #1a3533; }
+        .page-sub   { font-size: 13px; color: #999; margin-top: 3px; }
 
-        .detail-table tbody tr:last-child {
-            border-bottom: none;
-        }
+        /* Project info */
+        .project-info { background: linear-gradient(135deg, #316461, #47928e); border-radius: 12px; padding: 20px 24px; margin-bottom: 18px; }
+        .pi-title  { font-size: 17px; font-weight: 600; color: #fff; margin-bottom: 5px; }
+        .pi-client { font-size: 13px; color: rgba(255,255,255,0.75); margin-bottom: 12px; }
+        .pi-meta   { display: flex; gap: 20px; }
+        .pi-meta-item { font-size: 12px; color: rgba(255,255,255,0.7); }
+        .pi-meta-item strong { color: #fff; }
 
-        .detail-table tbody tr:nth-child(even) {
-            background: #f8fffe;
-        }
+        /* Milestones table */
+        .ms-table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 12px; overflow: hidden; border: 1px solid #eee; margin-bottom: 18px; }
+        .ms-table thead tr { background: #316461; }
+        .ms-table thead th { padding: 11px 14px; font-size: 12px; font-weight: 500; color: #fff; text-align: left; }
+        .ms-table tbody tr { border-bottom: 1px solid #f5f5f5; }
+        .ms-table tbody tr:last-child { border-bottom: none; }
+        .ms-table tbody tr:nth-child(even) { background: #fafafa; }
+        .ms-table tbody td { padding: 11px 14px; font-size: 13px; color: #444; }
+        .ms-num-badge { width: 24px; height: 24px; border-radius: 50%; background: #316461; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; }
+        .lock-badge { font-size: 11px; padding: 3px 10px; border-radius: 20px; background: #FEF3C7; color: #92400E; }
+        .unlock-badge { font-size: 11px; padding: 3px 10px; border-radius: 20px; background: #e8f5f5; color: #316461; }
 
-        .detail-table tbody td {
-            padding: 12px 16px;
-            font-size: 13px;
-            color: #333;
-        }
+        /* Form */
+        .form-card { background: #fff; border-radius: 12px; padding: 22px; border: 1px solid #eee; }
+        .form-title { font-size: 14px; font-weight: 600; color: #1a3533; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid #f0f0f0; }
+        .field { margin-bottom: 16px; }
+        .field label { display: block; font-size: 13px; font-weight: 500; color: #444; margin-bottom: 6px; }
+        .field label span { font-size: 11px; color: #bbb; font-weight: 400; }
+        .field textarea { width: 100%; padding: 11px 14px; border: 1.5px solid #e8e8e8; border-radius: 9px; font-size: 14px; color: #1a1a2e; background: #fafafa; outline: none; font-family: inherit; resize: vertical; min-height: 120px; }
+        .field textarea:focus { border-color: #47928e; background: #fff; }
 
-        .detail-table tbody td:first-child {
-            font-weight: 500;
-            color: #081c15;
-            width: 180px;
-            background: #f8f8f8;
-        }
+        /* Upload */
+        .upload-area { border: 1.5px dashed #d0d0d0; border-radius: 9px; padding: 20px; text-align: center; background: #fafafa; cursor: pointer; position: relative; }
+        .upload-area input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+        .upload-area:hover { border-color: #47928e; background: #f8fffe; }
+        .upload-text { font-size: 13px; color: #888; }
+        .upload-text strong { color: #316461; }
+        .upload-hint { font-size: 11px; color: #bbb; margin-top: 4px; }
 
-        /* Milestone table */
-        .milestone-table {
-            width: 100%;
-            border-collapse: collapse;
-            background: #fff;
-            border-radius: 12px;
-            overflow: hidden;
-            border: 0.5px solid #e8e6e6;
-            margin-bottom: 20px;
-        }
+        .form-btns { display: flex; gap: 10px; margin-top: 4px; }
+        .btn-submit { padding: 11px 28px; background: linear-gradient(135deg,#47928e,#316461); border: none; border-radius: 9px; color: #fff; font-size: 14px; font-weight: 500; cursor: pointer; font-family: inherit; }
+        .btn-back   { padding: 11px 20px; background: transparent; border: 1.5px solid #e0e0e0; border-radius: 9px; color: #555; font-size: 13px; text-decoration: none; display: inline-block; }
 
-        .milestone-table thead tr {
-            background: #2d6a4f;
-            color: #fff;
-        }
-
-        .milestone-table thead th {
-            padding: 12px 16px;
-            font-size: 13px;
-            font-weight: 500;
-            text-align: left;
-        }
-
-        .milestone-table tbody tr {
-            border-bottom: 0.5px solid #f0eeee;
-        }
-
-        .milestone-table tbody tr:last-child {
-            border-bottom: none;
-        }
-
-        .milestone-table tbody tr:nth-child(even) {
-            background: #f8fffe;
-        }
-
-        .milestone-table tbody td {
-            padding: 12px 16px;
-            font-size: 13px;
-            color: #333;
-        }
-
-        .ms-order {
-            width: 28px;
-            height: 28px;
-            border-radius: 50%;
-            background: #2d6a4f;
-            color: #fff;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 12px;
-            font-weight: 600;
-        }
-
-        .lock-badge {
-            display: inline-block;
-            font-size: 11px;
-            padding: 2px 8px;
-            border-radius: 20px;
-            background: #FEF3C7;
-            color: #92400E;
-        }
-
-        /* Proposal form */
-        .form-section {
-            background: #fff;
-            border-radius: 12px;
-            padding: 20px;
-            border: 0.5px solid #e8e6e6;
-        }
-
-        .form-section h4 {
-            font-size: 14px;
-            font-weight: 500;
-            color: #081c15;
-            margin-bottom: 12px;
-            padding-bottom: 10px;
-            border-bottom: 0.5px solid #f0eeee;
-        }
-
-        .field label {
-            display: block;
-            font-size: 13px;
-            font-weight: 500;
-            color: #444;
-            margin-bottom: 8px;
-        }
-
-        .field textarea {
-            width: 100%;
-            padding: 12px 14px;
-            border: 1.5px solid #e8e6e6;
-            border-radius: 10px;
-            font-size: 14px;
-            color: #1a1a2e;
-            background: #fafafa;
-            outline: none;
-            font-family: inherit;
-            resize: vertical;
-            min-height: 120px;
-        }
-
-        .field textarea:focus {
-            border-color: #2d6a4f;
-            background: #fff;
-        }
-
-        .form-buttons {
-            display: flex;
-            gap: 10px;
-            margin-top: 16px;
-        }
-
-        .btn-submit {
-            padding: 10px 28px;
-            background: linear-gradient(135deg, #2d6a4f, #1b4332);
-            border: none;
-            border-radius: 10px;
-            color: #fff;
-            font-size: 14px;
-            font-weight: 500;
-            cursor: pointer;
-            font-family: inherit;
-        }
-
-        .btn-back {
-            padding: 10px 20px;
-            background: transparent;
-            border: 1.5px solid #e8e6e6;
-            border-radius: 10px;
-            color: #444;
-            font-size: 14px;
-            cursor: pointer;
-            font-family: inherit;
-            text-decoration: none;
-            display: inline-block;
-        }
-
-        .section-heading {
-            font-size: 13px;
-            font-weight: 600;
-            color: #2d6a4f;
-            margin-bottom: 10px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-
-        .alert {
-            padding: 10px 14px;
-            border-radius: 8px;
-            font-size: 13px;
-            margin-bottom: 16px;
-        }
-
+        .alert { padding: 11px 16px; border-radius: 9px; font-size: 13px; margin-bottom: 16px; }
         .alert-error   { background: #FEE2E2; color: #B91C1C; }
-        .alert-success { background: #d8f3dc; color: #1b4332; }
-        .alert-success a { color: #1b4332; font-weight: 600; }
-        .upload-wrap {
-    position: relative;
-}
-
-.upload-wrap input[type="file"] {
-    position: absolute;
-    opacity: 0;
-    width: 100%;
-    height: 100%;
-    cursor: pointer;
-    z-index: 2;
-}
-
-.upload-label {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 12px 16px;
-    border: 1.5px dashed #e8e6e6;
-    border-radius: 10px;
-    background: #fafafa;
-    cursor: pointer;
-    font-size: 13px;
-    color: #888780;
-    transition: all 0.2s;
-}
-
-.upload-label:hover {
-    border-color: #47928e;
-    background: #f0fafa;
-    color: #47928e;
-}
-
-.upload-icon { font-size: 18px; }
+        .alert-success { background: #e8f5f5; color: #316461; }
+        .alert-success a { color: #316461; font-weight: 600; }
     </style>
 </head>
 <body>
-<script>
-function showFileName(input){
-    const fileName = input.files[0]?.name || 'Click to attach PDF or Word file';
-    document.getElementById('file-name-text').textContent = fileName;
-
-    const label = document.querySelector('.upload-label');
-    if(input.files[0]){
-        label.style.borderColor = '#47928e';
-        label.style.color = '#316461';
-        label.style.background = '#f0fafa';
-    }
-}
-</script>
-
-</body>
-</html>
 
 <div class="topbar">
     <div class="topbar-left">
-        <span class="logo">Milestone Hub</span>
+        <div class="logo-mark">M</div>
+        <div>
+            <div class="logo-name">Milestone Hub</div>
+            <div class="logo-tag">Project Management</div>
+        </div>
     </div>
     <div class="topbar-right">
-        <span class="username">Welcome, <?= $_SESSION['user_name'] ?></span>
-        <a href="../logout.php" class="btn-logout">Logout</a>
+        <div style="text-align:right">
+            <div class="t-name"><?= htmlspecialchars($_SESSION['user_name']) ?></div>
+            <div class="t-role">Freelancer</div>
+        </div>
+        <div class="t-avatar"><?= strtoupper(substr($_SESSION['user_name'],0,1)) ?></div>
+        <a href="../logout.php" class="t-logout">Logout</a>
     </div>
 </div>
 
-<div class="layout">
-    <div class="sidebar">
-        <a href="dashboard.php" class="nav-item">Dashboard</a>
-        <a href="browse_project.php" class="nav-item active">Browse projects</a>
-        <a href="update_milestone.php" class="nav-item">My milestones</a>
-        <a href="my_proposals.php" class="nav-item">My proposals</a>
-         <a href="../landing.php" class="nav-item">← Home</a>
-    </div>
-
-    <div class="main">
-        <div class="proposal-wrapper">
-
-            <h2 class="page-title">Send Proposal</h2>
-            <p class="page-subtitle">Review the project details before sending your proposal</p>
-
-            <?php if($error): ?>
-                <div class="alert alert-error"><?= $error ?></div>
-            <?php endif; ?>
-
-            <?php if($success): ?>
-                <div class="alert alert-success">
-                    <?= $success ?>
-                    <a href="browse_project.php">← Back to projects</a>
-                </div>
-            <?php endif; ?>
-
-            <!-- Project Details Table -->
-            <p class="section-heading">Project Details</p>
-            <table class="detail-table">
-                <thead>
-                    <tr>
-                        <th>Field</th>
-                        <th>Details</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr>
-                        <td>Project Title</td>
-                        <td><?= htmlspecialchars($project['title']) ?></td>
-                    </tr>
-                    <tr>
-                        <td>Client Name</td>
-                        <td><?= htmlspecialchars($project['client_name']) ?></td>
-                    </tr>
-                    <tr>
-                        <td>Description</td>
-                        <td><?= htmlspecialchars($project['description']) ?></td>
-                    </tr>
-                    <tr>
-                        <td>Total Budget</td>
-                        <td><strong>Rs. <?= number_format($project['total_budget'], 2) ?></strong></td>
-                    </tr>
-                    <tr>
-                        <td>Status</td>
-                        <td><span style="background:#d8f3dc;color:#1b4332;padding:3px 10px;border-radius:20px;font-size:12px;font-weight:500">Open</span></td>
-                    </tr>
-                    <tr>
-                        <td>Posted On</td>
-                        <td><?= date('d M Y', strtotime($project['created_at'])) ?></td>
-                    </tr>
-                </tbody>
-            </table>
-
-            <!-- Milestones Table -->
-            <p class="section-heading">Project Milestones</p>
-            <table class="milestone-table">
-                <thead>
-                    <tr>
-                        <th>#</th>
-                        <th>Milestone Title</th>
-                        <th>Description</th>
-                        <th>Amount</th>
-                        <th>Due Date</th>
-                        <th>Lock Status</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php foreach($milestones as $m): ?>
-                    <tr>
-                        <td>
-                            <div class="ms-order"><?= $m['order_number'] ?></div>
-                        </td>
-                        <td><?= htmlspecialchars($m['title']) ?></td>
-                        <td><?= htmlspecialchars($m['description']) ?></td>
-                        <td><strong>Rs. <?= number_format($m['amount'], 2) ?></strong></td>
-                        <td><?= date('d M Y', strtotime($m['due_date'])) ?></td>
-                        <td>
-                            <?php if($m['order_number'] == 1): ?>
-                                <span style="background:#d8f3dc;color:#1b4332;padding:3px 8px;border-radius:20px;font-size:11px;font-weight:500">Unlocked</span>
-                            <?php else: ?>
-                                <span class="lock-badge">🔒 Locked</span>
-                            <?php endif; ?>
-                        </td>
-                    </tr>
-                    <?php endforeach; ?>
-                </tbody>
-            </table>
-
-            <!-- Proposal Form -->
-            <div class="form-section">
-                <h4>Write Your Proposal</h4>
-                <form method="POST" enctype="multipart/form-data">
-                   <!-- Proposal message -->
-<div class="field">
-    <label>Your proposal message</label>
-    <textarea name="message" placeholder="Write why you are the right person for this project..." required></textarea>
+<div class="sidebar">
+    <div class="s-label">Menu</div>
+    <a href="dashboard.php" class="nav-item"><div class="n-icon">D</div> Dashboard</a>
+    <a href="browse_project.php" class="nav-item active"><div class="n-icon">B</div> Browse projects</a>
+    <a href="my_proposals.php" class="nav-item"><div class="n-icon">P</div> My proposals</a>
+    <a href="update_milestone.php" class="nav-item"><div class="n-icon">M</div> My milestones</a>
+    <div class="s-label">Account</div>
+    <a href="../logout.php" class="nav-item"><div class="n-icon">L</div> Logout</a>
 </div>
 
-<!-- File upload -->
-<div class="field">
-    <label>Attach File <span style="font-size:12px;color:#888;font-weight:400">(optional — PDF or Word only, max 5MB)</span></label>
-    <div class="upload-wrap">
-        <input type="file" name="attachment" id="attachment" accept=".pdf,.doc,.docx" onchange="showFileName(this)"/>
-        <label for="attachment" class="upload-label">
-            <span class="upload-icon">📎</span>
-            <span id="file-name-text">Click to attach PDF or Word file</span>
-        </label>
-    </div>
-</div>
-                    <div class="form-buttons">
-                        <a href="browse_project.php" class="btn-back">← Cancel</a>
-                        <button type="submit" class="btn-submit">Send Proposal</button>
-                    </div>
-                </form>
+<div class="main">
+    <div class="wrapper">
+        <div class="page-header">
+            <div class="page-title">Send Proposal</div>
+            <div class="page-sub">Review the project details and write your proposal</div>
+        </div>
+
+        <?php if($error):   ?><div class="alert alert-error"><?= $error ?></div><?php endif; ?>
+        <?php if($success): ?><div class="alert alert-success"><?= $success ?> <a href="browse_project.php">Back to projects</a></div><?php endif; ?>
+
+        <!-- Project info -->
+        <div class="project-info">
+            <div class="pi-title"><?= htmlspecialchars($project['title']) ?></div>
+            <div class="pi-client">Client: <?= htmlspecialchars($project['client_name']) ?></div>
+            <div class="pi-meta">
+                <div class="pi-meta-item">Budget: <strong>Rs. <?= number_format($project['total_budget'],2) ?></strong></div>
+                <div class="pi-meta-item">Posted: <strong><?= date('d M Y', strtotime($project['created_at'])) ?></strong></div>
             </div>
+        </div>
 
+        <!-- Milestones table -->
+        <table class="ms-table">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Milestone</th>
+                    <th>Description</th>
+                    <th>Amount</th>
+                    <th>Due Date</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php foreach($milestones as $m): ?>
+                <tr>
+                    <td><div class="ms-num-badge"><?= $m['order_number'] ?></div></td>
+                    <td><?= htmlspecialchars($m['title']) ?></td>
+                    <td style="color:#888"><?= htmlspecialchars(substr($m['description'],0,60)) ?>...</td>
+                    <td><strong>Rs. <?= number_format($m['amount'],2) ?></strong></td>
+                    <td><?= date('d M Y', strtotime($m['due_date'])) ?></td>
+                    <td>
+                        <?php if($m['order_number']==1): ?>
+                            <span class="unlock-badge">Unlocked</span>
+                        <?php else: ?>
+                            <span class="lock-badge">Locked</span>
+                        <?php endif; ?>
+                    </td>
+                </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+
+        <!-- Proposal form -->
+        <div class="form-card">
+            <div class="form-title">Write Your Proposal</div>
+            <form method="POST" enctype="multipart/form-data">
+                <div class="field">
+                    <label>Proposal Message</label>
+                    <textarea name="message" placeholder="Describe why you are the right person for this project. Mention your experience, approach, and estimated timeline..." required></textarea>
+                </div>
+                <div class="field">
+                    <label>Attach File <span>(optional — PDF or Word only, max 5MB)</span></label>
+                    <div class="upload-area">
+                        <input type="file" name="attachment" accept=".pdf,.doc,.docx" id="file-input" onchange="showFile(this)"/>
+                        <div class="upload-text" id="upload-text"><strong>Click to attach</strong> your CV or portfolio</div>
+                        <div class="upload-hint">PDF or Word files only</div>
+                    </div>
+                </div>
+                <div class="form-btns">
+                    <a href="browse_project.php" class="btn-back">Cancel</a>
+                    <button type="submit" class="btn-submit">Send Proposal</button>
+                </div>
+            </form>
         </div>
     </div>
 </div>
+
+<script>
+function showFile(input){
+    const name = input.files[0]?.name;
+    if(name) document.getElementById('upload-text').innerHTML = '<strong>' + name + '</strong> selected';
+}
+</script>
 
 </body>
 </html>

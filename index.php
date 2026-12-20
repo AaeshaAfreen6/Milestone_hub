@@ -147,7 +147,7 @@ if($_SERVER["REQUEST_METHOD"] == "POST"){
             <?php endif; ?>
         </div>
 
-        <div class="forgot"><a href="#">Forgot password?</a></div>
+        <div class="forgot"><a href="forgot_password.php">Forgot password</a></div>
 
         <button type="submit" class="btn-submit">Login to Milestone Hub</button>
 

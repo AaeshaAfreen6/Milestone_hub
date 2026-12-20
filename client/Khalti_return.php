@@ -61,7 +61,7 @@ curl_setopt_array($curl, array(
     ]),
 
     CURLOPT_HTTPHEADER => array(
-        'Authorization: Key .,
+        'Authorization: Key be2c55446b384ccc9823e8949343cf0a',
         'Content-Type: application/json',
     ),
 ));

@@ -71,7 +71,7 @@ curl_setopt_array($curl, array(
     CURLOPT_CUSTOMREQUEST  => 'POST',
     CURLOPT_POSTFIELDS     => json_encode($payload),
     CURLOPT_HTTPHEADER     => array(
-        'Authorization:key . ' ,
+        'Authorization:key be2c55446b384ccc9823e8949343cf0a ' ,
         'Content-Type: application/json',
     ),
 ));

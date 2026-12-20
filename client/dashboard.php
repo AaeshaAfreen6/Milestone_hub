@@ -237,27 +237,9 @@ $recent_logs = $stmt->fetchAll(PDO::FETCH_ASSOC);
             overflow: hidden;
         }
 
-        .welcome-banner::before {
-            content: '';
-            position: absolute;
-            width: 200px;
-            height: 200px;
-            border-radius: 50%;
-            background: rgba(255,255,255,0.06);
-            top: -60px;
-            right: 100px;
-        }
+        
 
-        .welcome-banner::after {
-            content: '';
-            position: absolute;
-            width: 140px;
-            height: 140px;
-            border-radius: 50%;
-            background: rgba(255,255,255,0.06);
-            bottom: -40px;
-            right: 40px;
-        }
+      
 
         .welcome-text { position: relative; z-index: 1; }
 
@@ -304,21 +286,8 @@ $recent_logs = $stmt->fetchAll(PDO::FETCH_ASSOC);
             overflow: hidden;
         }
 
-        .stat-card::before {
-            content: '';
-            position: absolute;
-            width: 80px;
-            height: 80px;
-            border-radius: 50%;
-            top: -20px;
-            right: -20px;
-            opacity: 0.08;
-        }
 
-        .stat-card.total::before  { background: #316461; }
-        .stat-card.open::before   { background: #185FA5; }
-        .stat-card.active::before { background: #47928e; }
-        .stat-card.done::before   { background: #5F5E5A; }
+        
 
         .stat-icon {
             width: 40px;
@@ -332,9 +301,9 @@ $recent_logs = $stmt->fetchAll(PDO::FETCH_ASSOC);
         }
 
         .stat-card.total .stat-icon  { background: linear-gradient(135deg, #316461, #47928e); }
-        .stat-card.open .stat-icon   { background: linear-gradient(135deg, #185FA5, #2980b9); }
-        .stat-card.active .stat-icon { background: linear-gradient(135deg, #47928e, #74b9b5); }
-        .stat-card.done .stat-icon   { background: linear-gradient(135deg, #5F5E5A, #888); }
+        .stat-card.open .stat-icon   { background: linear-gradient(135deg, #316461, #47928e); }
+        .stat-card.active .stat-icon { background: linear-gradient(135deg, #316461, #47928e); }
+        .stat-card.done .stat-icon   { background: linear-gradient(135deg, #316461, #47928e); }
 
         .stat-value {
             font-size: 30px;
@@ -346,7 +315,7 @@ $recent_logs = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         .stat-label {
             font-size: 12px;
-            color: #888;
+            color: #0f0e0e;
         }
 
         /* ── GRID ── */
@@ -617,7 +586,7 @@ $recent_logs = $stmt->fetchAll(PDO::FETCH_ASSOC);
     <!-- Welcome Banner -->
     <div class="welcome-banner">
         <div class="welcome-text">
-            <h2>Welcome back, <?= htmlspecialchars($_SESSION['user_name']) ?>! 👋</h2>
+            <h2>Welcome back, <?= htmlspecialchars($_SESSION['user_name']) ?>! </h2>
             <p>Here is an overview of your projects and milestones.</p>
         </div>
         <a href="create_project.php" class="welcome-btn">+ Create New Project</a>
@@ -626,23 +595,23 @@ $recent_logs = $stmt->fetchAll(PDO::FETCH_ASSOC);
     <!-- Stats -->
     <div class="stats">
         <div class="stat-card total">
-            <div class="stat-icon" style="color:#fff">📁</div>
-            <div class="stat-value"><?= $total ?></div>
+            <div class="stat-icon" style="color:#fff"><?= $total ?></div>
+            
             <div class="stat-label">Total Projects</div>
         </div>
         <div class="stat-card open">
-            <div class="stat-icon" style="color:#fff">🔓</div>
-            <div class="stat-value"><?= $open ?></div>
+            <div class="stat-icon" style="color:#fff"><?= $open ?></div>
+            <div class="stat-value"></div>
             <div class="stat-label">Open Projects</div>
         </div>
         <div class="stat-card active">
-            <div class="stat-icon" style="color:#fff">⚡</div>
-            <div class="stat-value"><?= $active ?></div>
+            <div class="stat-icon" style="color:#fff"><?= $active ?></div>
+            <div class="stat-value"></div>
             <div class="stat-label">Active Projects</div>
         </div>
         <div class="stat-card done">
-            <div class="stat-icon" style="color:#fff">🏆</div>
-            <div class="stat-value"><?= $completed ?></div>
+            <div class="stat-icon" style="color:#fff"><?= $completed ?></div>
+            <div class="stat-value"></div>
             <div class="stat-label">Completed</div>
         </div>
     </div>

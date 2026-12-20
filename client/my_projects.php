@@ -61,7 +61,7 @@ while($row = $all_stmt->fetch(PDO::FETCH_ASSOC)){
         .topbar {
             background: linear-gradient(135deg, #1a3533, #316461);
             padding: 0 28px;
-            height: 80px;
+            height: 60px;
             display: flex;
             align-items: center;
             justify-content: space-between;

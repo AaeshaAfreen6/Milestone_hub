@@ -1,4 +1,6 @@
 <?php
+error_reporting(E_ALL);
+ini_set('display_errors', 1);
 include '../includes/db.php';
 session_start();
 
@@ -8,234 +10,196 @@ if(!isset($_SESSION['user_id']) || $_SESSION['user_role'] != 'freelancer'){
 }
 
 $freelancer_id = $_SESSION['user_id'];
+$search = trim($_GET['search'] ?? '');
 
-// Get all open projects
-$stmt = $pdo->prepare("
+$query = "
     SELECT p.*, u.name as client_name,
-    (SELECT COUNT(*) FROM proposals WHERE project_id = p.id) as proposal_count
+    (SELECT COUNT(*) FROM proposals WHERE project_id = p.id) as proposal_count,
+    (SELECT COUNT(*) FROM proposals WHERE project_id = p.id AND freelancer_id = ?) as already_applied
     FROM projects p
     JOIN users u ON p.client_id = u.id
     WHERE p.status = 'open'
-    ORDER BY p.created_at DESC
-");
-$stmt->execute();
+";
+$params = [$freelancer_id];
+
+if(!empty($search)){
+    $query .= " AND p.title LIKE ?";
+    $params[] = "%$search%";
+}
+
+$query .= " ORDER BY p.created_at DESC";
+$stmt = $pdo->prepare($query);
+$stmt->execute($params);
 $projects = $stmt->fetchAll(PDO::FETCH_ASSOC);
 ?>
-
 <!DOCTYPE html>
 <html>
 <head>
     <title>Browse Projects - Milestone Hub</title>
-    <link rel="stylesheet" href="../assets/css/style.css">
-    <link rel="stylesheet" href="../assets/css/dashboard.css">
     <style>
-        .project-card {
-            background: #fff;
-            border: 0.5px solid #e8e6e6;
-            border-radius: 12px;
-            padding: 20px;
-            margin-bottom: 16px;
-        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Segoe UI', Arial, sans-serif; background: #f5f5f5; color: #1a1a2e; }
 
-        .project-head {
-            display: flex;
-            align-items: flex-start;
-            justify-content: space-between;
-            margin-bottom: 10px;
-        }
+        .topbar { background: linear-gradient(135deg, #1a3533, #316461); padding: 0 28px; height: 60px; display: flex; align-items: center; justify-content: space-between; position: fixed; top: 0; left: 0; right: 0; z-index: 100; box-shadow: 0 2px 16px rgba(0,0,0,0.15); }
+        .topbar-left { display: flex; align-items: center; gap: 10px; }
+        .logo-mark { width: 32px; height: 32px; border-radius: 8px; background: rgba(255,255,255,0.15); display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700; color: #fff; }
+        .logo-name { font-size: 15px; font-weight: 600; color: #fff; }
+        .logo-tag  { font-size: 10px; color: rgba(255,255,255,0.55); }
+        .topbar-right { display: flex; align-items: center; gap: 14px; }
+        .t-name { font-size: 13px; font-weight: 500; color: #fff; }
+        .t-role { font-size: 11px; color: rgba(255,255,255,0.55); }
+        .t-avatar { width: 34px; height: 34px; border-radius: 50%; background: rgba(255,255,255,0.2); display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; color: #fff; }
+        .t-logout { padding: 6px 14px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); border-radius: 7px; color: #fff; font-size: 12px; text-decoration: none; }
 
-        .project-title {
-            font-size: 16px;
-            font-weight: 500;
-            color: #081c15;
-            margin-bottom: 4px;
-        }
+        .sidebar { width: 210px; background: #fff; position: fixed; top: 60px; left: 0; bottom: 0; padding: 20px 0; overflow-y: auto; border-right: 1px solid #eee; }
+        .s-label { font-size: 10px; font-weight: 600; color: #bbb; text-transform: uppercase; letter-spacing: 1px; padding: 0 20px; margin: 16px 0 6px; }
+        .nav-item { display: flex; align-items: center; gap: 10px; padding: 9px 16px; margin: 0 8px 2px; border-radius: 9px; font-size: 13px; color: #666; text-decoration: none; transition: all 0.15s; }
+        .nav-item:hover { background: #f0f9f7; color: #316461; }
+        .nav-item.active { background: #e8f5f5; color: #316461; font-weight: 500; }
+        .n-icon { width: 28px; height: 28px; border-radius: 7px; background: #f5f5f5; display: flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0; }
+        .nav-item.active .n-icon { background: #316461; color: #fff; }
 
-        .project-client {
-            font-size: 13px;
-            color: #888780;
-        }
+        .main { margin-left: 210px; margin-top: 60px; padding: 26px; }
 
-        .project-desc {
-            font-size: 13px;
-            color: #555;
-            margin-bottom: 14px;
-            line-height: 1.6;
-        }
+        .page-header { margin-bottom: 20px; }
+        .page-title { font-size: 20px; font-weight: 700; color: #1a3533; }
+        .page-sub   { font-size: 13px; color: #999; margin-top: 3px; }
 
-        .project-meta {
-            display: flex;
-            gap: 20px;
-            margin-bottom: 14px;
-        }
+        /* Search */
+        .search-bar { background: #fff; border-radius: 11px; padding: 12px 16px; margin-bottom: 18px; display: flex; align-items: center; gap: 10px; border: 1px solid #eee; }
+        .search-bar input { flex: 1; border: none; outline: none; font-size: 14px; color: #1a1a2e; font-family: inherit; background: transparent; }
+        .search-bar button { padding: 7px 18px; background: linear-gradient(135deg, #47928e, #316461); border: none; border-radius: 7px; color: #fff; font-size: 13px; cursor: pointer; font-family: inherit; }
 
-        .meta-item {
-            font-size: 12px;
-            color: #888780;
-            display: flex;
-            align-items: center;
-            gap: 4px;
-        }
+        .result-count { font-size: 13px; color: #999; margin-bottom: 14px; }
+        .result-count span { font-weight: 600; color: #316461; }
 
-        .meta-item span {
-            font-weight: 500;
-            color: #081c15;
-        }
+        /* Project cards */
+        .project-card { background: #fff; border-radius: 12px; padding: 20px; margin-bottom: 14px; border: 1px solid #eee; transition: box-shadow 0.2s; }
+        .project-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,0.08); }
 
-        .milestones-preview {
-            display: flex;
-            gap: 8px;
-            margin-bottom: 16px;
-        }
+        .card-head { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 8px; }
+        .p-title  { font-size: 15px; font-weight: 600; color: #1a3533; margin-bottom: 3px; }
+        .p-client { font-size: 12px; color: #999; }
+        .p-desc   { font-size: 13px; color: #555; line-height: 1.6; margin-bottom: 14px; }
 
-        .ms-pill {
-            background: #d8f3dc;
-            color: #1b4332;
-            font-size: 11px;
-            font-weight: 500;
-            padding: 4px 12px;
-            border-radius: 20px;
-        }
+        .badge-open { background: #e8f5f5; color: #316461; font-size: 11px; font-weight: 500; padding: 4px 12px; border-radius: 20px; }
 
-        .project-footer {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding-top: 14px;
-            border-top: 0.5px solid #f0eeee;
-        }
+        .meta-row { display: flex; gap: 20px; margin-bottom: 12px; }
+        .meta-item { font-size: 12px; color: #888; }
+        .meta-item strong { color: #1a3533; font-weight: 600; }
 
-        .btn-proposal {
-            padding: 8px 20px;
-            background: linear-gradient(135deg, #2d6a4f, #1b4332);
-            border: none;
-            border-radius: 8px;
-            color: #fff;
-            font-size: 13px;
-            font-weight: 500;
-            cursor: pointer;
-            text-decoration: none;
-            font-family: inherit;
-        }
+        /* Milestone pills */
+        .ms-pills { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+        .ms-pill  { background: #e8f5f5; color: #316461; font-size: 11px; font-weight: 500; padding: 4px 12px; border-radius: 20px; }
 
-        .btn-proposal:hover { opacity: 0.9; }
+        .card-foot { display: flex; align-items: center; justify-content: space-between; padding-top: 12px; border-top: 1px solid #f5f5f5; }
+        .p-budget { font-size: 14px; font-weight: 700; color: #316461; }
 
-        .already-sent {
-            display: inline-block;
-            background: #d8f3dc;
-            color: #1b4332;
-            font-size: 12px;
-            font-weight: 500;
-            padding: 6px 16px;
-            border-radius: 8px;
-        }
+        .btn-apply   { padding: 8px 20px; background: linear-gradient(135deg, #47928e, #316461); color: #fff; border-radius: 8px; font-size: 13px; font-weight: 500; text-decoration: none; }
+        .btn-applied { padding: 8px 20px; background: #e8f5f5; color: #316461; border-radius: 8px; font-size: 13px; font-weight: 500; }
 
-        .badge-open {
-            background: #d8f3dc;
-            color: #1b4332;
-            font-size: 11px;
-            font-weight: 500;
-            padding: 4px 12px;
-            border-radius: 20px;
-        }
-
-        .empty {
-            text-align: center;
-            padding: 60px;
-            color: #888780;
-            font-size: 14px;
-            background: #fff;
-            border-radius: 12px;
-            border: 0.5px dashed #e0e0e0;
-        }
+        .empty { text-align: center; padding: 60px 20px; background: #fff; border-radius: 12px; border: 1px solid #eee; }
+        .empty-title { font-size: 16px; font-weight: 600; color: #1a3533; margin-bottom: 8px; }
+        .empty-sub   { font-size: 13px; color: #999; }
     </style>
 </head>
 <body>
 
-<!-- TOPBAR -->
 <div class="topbar">
     <div class="topbar-left">
-        <span class="logo">Milestone Hub</span>
+        <div class="logo-mark">M</div>
+        <div>
+            <div class="logo-name">Milestone Hub</div>
+            <div class="logo-tag">Project Management</div>
+        </div>
     </div>
     <div class="topbar-right">
-        <span class="username">Welcome, <?= $_SESSION['user_name'] ?></span>
-        <a href="../logout.php" class="btn-logout">Logout</a>
+        <div style="text-align:right">
+            <div class="t-name"><?= htmlspecialchars($_SESSION['user_name']) ?></div>
+            <div class="t-role">Freelancer</div>
+        </div>
+        <div class="t-avatar"><?= strtoupper(substr($_SESSION['user_name'],0,1)) ?></div>
+        <a href="../logout.php" class="t-logout">Logout</a>
     </div>
 </div>
 
-<div class="layout">
+<div class="sidebar">
+    <div class="s-label">Menu</div>
+    <a href="dashboard.php" class="nav-item"><div class="n-icon">D</div> Dashboard</a>
+    <a href="browse_project.php" class="nav-item active"><div class="n-icon">B</div> Browse projects</a>
+    <a href="my_proposals.php" class="nav-item"><div class="n-icon">P</div> My proposals</a>
+    <a href="update_milestone.php" class="nav-item"><div class="n-icon">M</div> My milestones</a>
+    <div class="s-label">Account</div>
+    <a href="../logout.php" class="nav-item"><div class="n-icon">L</div> Logout</a>
+</div>
 
-    <!-- SIDEBAR -->
-    <div class="sidebar">
-        <a href="dashboard.php" class="nav-item">Dashboard</a>
-        <a href="browse_project.php" class="nav-item active">Browse projects</a>
-        <a href="update_milestone.php" class="nav-item">My milestones</a>
-        <a href="my_proposals.php" class="nav-item">My proposals</a>
-         <a href="../landing.php" class="nav-item">← Home</a>
+<div class="main">
+    <div class="page-header">
+        <div class="page-title">Browse Projects</div>
+        <div class="page-sub">Find open projects and send your proposal</div>
     </div>
 
-    <!-- MAIN -->
-    <div class="main">
-        <h2 class="page-title">Browse Open Projects</h2>
+    <form method="GET">
+        <div class="search-bar">
+            <span style="font-size:14px;color:#bbb">&#128269;</span>
+            <input type="text" name="search" placeholder="Search projects by title..." value="<?= htmlspecialchars($search) ?>"/>
+            <button type="submit">Search</button>
+            <?php if(!empty($search)): ?>
+                <a href="browse_project.php" style="font-size:12px;color:#999;text-decoration:none">Clear</a>
+            <?php endif; ?>
+        </div>
+    </form>
 
-        <?php if(count($projects) == 0): ?>
-            <div class="empty">
-                No open projects available right now. Check back later!
-            </div>
-        <?php else: ?>
-            <?php foreach($projects as $project): ?>
+    <div class="result-count">Showing <span><?= count($projects) ?></span> open project(s)</div>
 
-                <?php
-                // Check if freelancer already sent proposal
-                $check = $pdo->prepare("SELECT id FROM proposals WHERE project_id = ? AND freelancer_id = ?");
-                $check->execute([$project['id'], $freelancer_id]);
-                $already_sent = $check->rowCount() > 0;
-
-                // Get milestones
-                $ms = $pdo->prepare("SELECT title FROM milestones WHERE project_id = ? ORDER BY order_number");
-                $ms->execute([$project['id']]);
-                $milestones = $ms->fetchAll(PDO::FETCH_ASSOC);
-                ?>
-
-                <div class="project-card">
-                    <div class="project-head">
-                        <div>
-                            <div class="project-title"><?= htmlspecialchars($project['title']) ?></div>
-                            <div class="project-client">Posted by: <?= htmlspecialchars($project['client_name']) ?></div>
-                        </div>
-                        <span class="badge-open">Open</span>
+    <?php if(count($projects) == 0): ?>
+        <div class="empty">
+            <div class="empty-title">No open projects found</div>
+            <div class="empty-sub">Check back later or try a different search term.</div>
+        </div>
+    <?php else: ?>
+        <?php foreach($projects as $p): ?>
+            <?php
+            $ms_stmt = $pdo->prepare("SELECT title FROM milestones WHERE project_id = ? ORDER BY order_number");
+            $ms_stmt->execute([$p['id']]);
+            $milestones = $ms_stmt->fetchAll(PDO::FETCH_ASSOC);
+            ?>
+            <div class="project-card">
+                <div class="card-head">
+                    <div>
+                        <div class="p-title"><?= htmlspecialchars($p['title']) ?></div>
+                        <div class="p-client">Posted by <?= htmlspecialchars($p['client_name']) ?></div>
                     </div>
+                    <span class="badge-open">Open</span>
+                </div>
 
-                    <div class="project-desc">
-                        <?= htmlspecialchars(substr($project['description'], 0, 150)) ?>...
-                    </div>
+                <div class="p-desc"><?= htmlspecialchars(substr($p['description'], 0, 160)) ?>...</div>
 
-                    <div class="project-meta">
-                        <div class="meta-item">Budget: <span>Rs. <?= number_format($project['total_budget'], 2) ?></span></div>
-                        <div class="meta-item">Proposals: <span><?= $project['proposal_count'] ?></span></div>
-                        <div class="meta-item">Posted: <span><?= date('d M Y', strtotime($project['created_at'])) ?></span></div>
-                    </div>
+                <div class="meta-row">
+                    <div class="meta-item">Budget: <strong>Rs. <?= number_format($p['total_budget'], 2) ?></strong></div>
+                    <div class="meta-item">Proposals: <strong><?= $p['proposal_count'] ?></strong></div>
+                    <div class="meta-item">Posted: <strong><?= date('d M Y', strtotime($p['created_at'])) ?></strong></div>
+                </div>
 
-                    <div class="milestones-preview">
+                <?php if(count($milestones) > 0): ?>
+                    <div class="ms-pills">
                         <?php foreach($milestones as $m): ?>
                             <span class="ms-pill"><?= htmlspecialchars($m['title']) ?></span>
                         <?php endforeach; ?>
                     </div>
+                <?php endif; ?>
 
-                    <div class="project-footer">
-                        <span style="font-size:12px;color:#888780"><?= $project['proposal_count'] ?> proposal(s) received</span>
-                        <?php if($already_sent): ?>
-                            <span class="already-sent">✓ Proposal sent</span>
-                        <?php else: ?>
-                            <a href="send_proposal.php?project_id=<?= $project['id'] ?>" class="btn-proposal">Send Proposal</a>
-                        <?php endif; ?>
-                    </div>
+                <div class="card-foot">
+                    <div class="p-budget">Rs. <?= number_format($p['total_budget'], 2) ?></div>
+                    <?php if($p['already_applied']): ?>
+                        <span class="btn-applied">Proposal Sent</span>
+                    <?php else: ?>
+                        <a href="send_proposal.php?project_id=<?= $p['id'] ?>" class="btn-apply">Send Proposal</a>
+                    <?php endif; ?>
                 </div>
-
-            <?php endforeach; ?>
-        <?php endif; ?>
-
-    </div>
+            </div>
+        <?php endforeach; ?>
+    <?php endif; ?>
 </div>
 
 </body>
